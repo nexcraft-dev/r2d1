@@ -50,6 +50,12 @@ interface HomeCopy {
   commonIntro: string;
   commonLinkIntro: string;
   commonLink: string;
+  concurrencyEyebrow: string;
+  concurrencyTitle: string;
+  concurrencyIntro: string;
+  concurrencyUseCase: string;
+  concurrencyLimit: string;
+  concurrencyLink: string;
   modulesEyebrow: string;
   modulesTitle: string;
   modulesIntro: string;
@@ -75,6 +81,13 @@ Page<User> page = users.query()
     .sortBy("score", SortDirection.DESC)
     .limit(20)
     .fetch();`;
+
+const concurrencyExample = String.raw`Versioned<Order> read = orders.getVersioned("order-1").orElseThrow();
+orders.put(new Order("order-1", "PAID"), read.version());   // Conflict if it changed
+
+orders.create(new Order("order-2", "NEW"));                 // AlreadyExists on a repeat
+orders.update("order-1", o -> new Order(o.id(), "SHIPPED")); // retries on Conflict
+orders.reindex("order-1");                                  // REINDEXED | REMOVED | NOOP`;
 
 const copy: Record<Locale, HomeCopy> = {
   en: {
@@ -112,6 +125,12 @@ const copy: Record<Locale, HomeCopy> = {
     commonIntro: "Once the two backends are configured, every pairing uses the same annotations, collection lifecycle, mutation methods, and indexed query builder.",
     commonLinkIntro: "The complete setup, adapter choices, and lifecycle rules are covered in",
     commonLink: "Getting Started",
+    concurrencyEyebrow: "CONCURRENCY",
+    concurrencyTitle: "Safe writes without a database server.",
+    concurrencyIntro: "With the R2 document store, a collection can reject lost updates (optimistic concurrency, CAS), create a document only once, retry a read-change-write with update, and repair the index row of one document with reindex. An opt-in revision keeps a late index write from replacing a newer row. The same features are in the TypeScript edition 1.1.0.",
+    concurrencyUseCase: "This helps when R2 is the only database, for example in an order SaaS where a state change must not overwrite another and an order id must exist only once.",
+    concurrencyLimit: "The checks use the R2 etag. They are not a distributed transaction: R2 and D1 can differ until you run reindex.",
+    concurrencyLink: "Read the Concurrency guide",
     modulesEyebrow: "MODULES & INTEGRATIONS",
     modulesTitle: "Modules and framework integrations.",
     modulesIntro: "R2D1 1.8.0 includes the Quarkus extension alongside the core API, storage adapters, Micronaut, and Spring Boot integrations.",
@@ -162,6 +181,12 @@ const copy: Record<Locale, HomeCopy> = {
     commonIntro: "두 백엔드를 설정하면 어떤 조합에서도 같은 annotation, 컬렉션 생명주기, 변경 메서드, 인덱스 쿼리 빌더를 사용합니다.",
     commonLinkIntro: "전체 설정, adapter 선택, 생명주기 규칙은",
     commonLink: "시작하기 문서",
+    concurrencyEyebrow: "동시성",
+    concurrencyTitle: "데이터베이스 서버 없이 안전하게 쓰기.",
+    concurrencyIntro: "R2 문서 저장소를 사용하면 컬렉션이 덮어쓰기 손실을 거부하고(낙관적 동시성, CAS), 문서를 한 번만 생성하고, update로 읽기-변경-쓰기를 재시도하고, reindex로 문서 하나의 인덱스 행을 복구할 수 있습니다. 선택 사항인 revision은 늦게 도착한 인덱스 쓰기가 더 새로운 행을 덮어쓰지 못하게 합니다. TypeScript 에디션 1.1.0에도 같은 기능이 있습니다.",
+    concurrencyUseCase: "R2를 유일한 데이터베이스로 쓰는 주문 SaaS처럼, 상태 변경이 서로 덮어쓰면 안 되고 주문 ID가 한 번만 존재해야 하는 경우에 유용합니다.",
+    concurrencyLimit: "이 검사는 R2 etag를 사용합니다. 분산 transaction이 아니므로 reindex를 실행하기 전까지 R2와 D1이 다를 수 있습니다.",
+    concurrencyLink: "동시성 가이드 읽기",
     modulesEyebrow: "MODULES & INTEGRATIONS",
     modulesTitle: "모듈과 프레임워크 통합.",
     modulesIntro: "R2D1 1.8.0에는 공통 API와 저장소 어댑터, Micronaut·Spring Boot 통합과 함께 Quarkus 확장이 포함됩니다.",
@@ -212,6 +237,12 @@ const copy: Record<Locale, HomeCopy> = {
     commonIntro: "配置两个后端后，所有组合都使用相同的注解、集合生命周期、写入方法和索引查询构建器。",
     commonLinkIntro: "完整的设置、适配器选择和生命周期规则请参阅",
     commonLink: "开始使用",
+    concurrencyEyebrow: "并发",
+    concurrencyTitle: "无需数据库服务器的安全写入。",
+    concurrencyIntro: "使用 R2 文档存储时，集合可以拒绝丢失更新（乐观并发，CAS），只创建一次文档，用 update 重试“读取-修改-写入”，并用 reindex 修复单个文档的索引行。可选的 revision 可防止较晚到达的索引写入覆盖更新的行。TypeScript 版 1.1.0 也提供相同功能。",
+    concurrencyUseCase: "当 R2 是唯一数据库时很有用，例如订单 SaaS：状态变更不能互相覆盖，订单 ID 只能存在一次。",
+    concurrencyLimit: "这些检查基于 R2 etag，不是分布式事务：在运行 reindex 之前，R2 和 D1 可能不一致。",
+    concurrencyLink: "阅读并发指南",
     modulesEyebrow: "MODULES & INTEGRATIONS",
     modulesTitle: "模块与框架集成。",
     modulesIntro: "R2D1 1.8.0 将包含 Quarkus 扩展，以及通用 API、存储适配器和 Micronaut、Spring Boot 集成。",
@@ -262,6 +293,12 @@ const copy: Record<Locale, HomeCopy> = {
     commonIntro: "2つのバックエンドを設定したあとは、どの組み合わせでも同じアノテーション、コレクションのライフサイクル、更新メソッド、インデックスクエリビルダーを使います。",
     commonLinkIntro: "設定、アダプターの選択、ライフサイクルのルールは",
     commonLink: "はじめに",
+    concurrencyEyebrow: "同時実行",
+    concurrencyTitle: "データベースサーバーなしで安全に書き込む。",
+    concurrencyIntro: "R2 ドキュメントストアを使うと、コレクションは更新の取りこぼしを拒否し（楽観的同時実行、CAS）、ドキュメントを一度だけ作成し、update で「読み取り・変更・書き込み」を再試行し、reindex で 1 件のドキュメントのインデックス行を復旧できます。任意の revision により、遅れて届いたインデックス書き込みが新しい行を上書きするのを防ぎます。TypeScript 版 1.1.0 にも同じ機能があります。",
+    concurrencyUseCase: "R2 を唯一のデータベースとして使う場合、たとえば注文 SaaS で状態変更が互いに上書きされてはならず、注文 ID が一度しか存在してはならないときに役立ちます。",
+    concurrencyLimit: "このチェックは R2 の etag を使います。分散トランザクションではないため、reindex を実行するまで R2 と D1 が一致しない場合があります。",
+    concurrencyLink: "同時実行ガイドを読む",
     modulesEyebrow: "MODULES & INTEGRATIONS",
     modulesTitle: "モジュールとフレームワーク統合。",
     modulesIntro: "R2D1 1.8.0 には共通 API、ストレージ adapter、Micronaut・Spring Boot 統合とともに Quarkus 拡張が含まれます。",
@@ -369,6 +406,19 @@ const latestStableVersion = release.latestStableVersion;
     <pre class="code-block"><code class="language-java">{quickStart}</code></pre>
     <p class="section-intro">
       {c.commonLinkIntro} <a href={localePath("/docs/getting-started/", locale)}>{c.commonLink}</a>.
+    </p>
+  </section>
+
+  <section class="section" aria-labelledby="concurrency-title">
+    <div class="section-eyebrow section-eyebrow-sky">
+      <span>{c.concurrencyEyebrow}</span>
+      <h2 id="concurrency-title">{c.concurrencyTitle}</h2>
+    </div>
+    <p class="section-intro">{c.concurrencyIntro}</p>
+    <p class="section-intro">{c.concurrencyUseCase}</p>
+    <pre class="code-block"><code class="language-java">{concurrencyExample}</code></pre>
+    <p class="section-intro">
+      {c.concurrencyLimit} <a href="/docs/concurrency/">{c.concurrencyLink}</a>.
     </p>
   </section>
 

@@ -87,7 +87,10 @@ export const ui = {
         },
         {
           label: "OPERATIONS",
-          links: [{ label: "Consistency and Recovery", href: "/docs/consistency/" }]
+          links: [
+            { label: "Consistency and Recovery", href: "/docs/consistency/" },
+            { label: "Concurrency", href: "/docs/concurrency/" }
+          ]
         },
         {
           label: "INTEGRATIONS",
