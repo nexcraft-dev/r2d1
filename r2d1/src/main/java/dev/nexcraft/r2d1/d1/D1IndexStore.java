@@ -40,6 +40,7 @@ public final class D1IndexStore implements IndexStore, AutoCloseable {
 
   private final D1Transport transport;
   private final D1SchemaManager schemaManager;
+  private final boolean revisions;
   private final D1SqlCompiler sqlCompiler = new D1SqlCompiler();
   private final ConcurrentMap<String, Registration> registrations = new ConcurrentHashMap<>();
   private final boolean ownsTransport;
@@ -72,13 +73,50 @@ public final class D1IndexStore implements IndexStore, AutoCloseable {
   }
 
   D1IndexStore(D1Transport transport) {
-    this(transport, false);
+    this(transport, false, false);
+  }
+
+  static D1IndexStore withRevisions(D1Transport transport, boolean revisions) {
+    return new D1IndexStore(transport, false, revisions);
   }
 
   private D1IndexStore(D1Transport transport, boolean ownsTransport) {
+    this(transport, ownsTransport, false);
+  }
+
+  private D1IndexStore(D1Transport transport, boolean ownsTransport, boolean revisions) {
     this.transport = Objects.requireNonNull(transport, "transport");
-    this.schemaManager = new D1SchemaManager(transport);
+    this.revisions = revisions;
+    this.schemaManager = new D1SchemaManager(transport, revisions);
     this.ownsTransport = ownsTransport;
+  }
+
+  /**
+   * Creates a store that keeps a {@code _rev} revision per index row.
+   *
+   * <p>The store adds the column {@code _rev INTEGER NOT NULL DEFAULT 0} when a collection opens.
+   * Existing rows get revision 0. With revisions, an upsert keeps a row that has a newer revision.
+   * The name {@code _rev} is reserved for indexed fields.
+   *
+   * @param config D1 account, database, and token
+   * @param client HTTP client for the D1 REST API
+   * @param revisions {@code true} to enable revisions
+   */
+  public D1IndexStore(D1Config config, HttpClient client, boolean revisions) {
+    this(
+        D1Transport.rest(
+            Objects.requireNonNull(config, "config"), Objects.requireNonNull(client, "client")),
+        true,
+        revisions);
+  }
+
+  /**
+   * Creates a store with its own HTTP client that optionally keeps revisions.
+   *
+   * @see #D1IndexStore(D1Config, HttpClient, boolean)
+   */
+  public D1IndexStore(D1Config config, boolean revisions) {
+    this(D1Transport.rest(Objects.requireNonNull(config, "config")), true, revisions);
   }
 
   /**
@@ -153,6 +191,42 @@ public final class D1IndexStore implements IndexStore, AutoCloseable {
         .initialization()
         .thenCompose(ignored -> execute(statement))
         .thenAccept(ignored -> {});
+  }
+
+  @Override
+  public boolean supportsRevisions() {
+    return revisions;
+  }
+
+  @Override
+  public CompletionStage<Boolean> upsert(IndexEntry entry, long revision) {
+    if (!revisions) {
+      return upsert(entry).thenApply(ignored -> true);
+    }
+    Objects.requireNonNull(entry, "entry");
+    Registration registration = registrations.get(entry.documentKey().collection());
+    if (registration == null) {
+      return notInitialized(entry.documentKey().collection());
+    }
+    D1Statement statement = sqlCompiler.upsertGuarded(registration.metadata(), entry, revision);
+    return registration
+        .initialization()
+        .thenCompose(ignored -> execute(statement))
+        .thenApply(result -> !result.rows().isEmpty());
+  }
+
+  @Override
+  public CompletionStage<Boolean> deleteRow(DocumentKey key) {
+    Objects.requireNonNull(key, "key");
+    Registration registration = registrations.get(key.collection());
+    if (registration == null) {
+      return notInitialized(key.collection());
+    }
+    D1Statement statement = sqlCompiler.delete(registration.metadata(), key);
+    return registration
+        .initialization()
+        .thenCompose(ignored -> execute(statement))
+        .thenApply(result -> result.changes() > 0);
   }
 
   @Override

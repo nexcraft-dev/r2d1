@@ -15,6 +15,12 @@ import java.util.regex.Pattern;
 public final class D1Metadata {
 
   public static final String DOCUMENT_ID = "document_id";
+
+  /**
+   * Revision column. It exists only when revisions are enabled, but its name is always reserved.
+   */
+  public static final String REVISION = "_rev";
+
   private static final int MAX_INDEXED_FIELDS = 5;
   private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -36,9 +42,8 @@ public final class D1Metadata {
           continue;
         }
         String name = requireIdentifier(field.getName(), "indexed field");
-        if (DOCUMENT_ID.equals(name)) {
-          throw new IllegalArgumentException(
-              "indexed field name is reserved by R2D1: " + DOCUMENT_ID);
+        if (DOCUMENT_ID.equals(name) || REVISION.equals(name)) {
+          throw new IllegalArgumentException("indexed field name is reserved by R2D1: " + name);
         }
         D1IndexedField metadata =
             new D1IndexedField(name, D1ValueType.fromJavaType(name, field.getType()));
