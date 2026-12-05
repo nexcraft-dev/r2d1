@@ -323,6 +323,9 @@ public final class R2DocumentStore implements ConditionalDocumentStore, AutoClos
       throw new StorageException.Operation("R2 response has no etag");
     }
     String value = etag.strip();
+    if (value.startsWith("W/")) {
+      value = value.substring(2);
+    }
     if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
       value = value.substring(1, value.length() - 1);
     }

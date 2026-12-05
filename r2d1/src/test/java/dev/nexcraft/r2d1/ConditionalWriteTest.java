@@ -350,6 +350,33 @@ class ConditionalWriteTest {
   }
 
   @Test
+  void conditionalPutWithRevisionsUsesTheRevisionThatWasRead() {
+    Fixture fixture = new Fixture(true);
+    R2D1Collection<Counter> counters = fixture.collection();
+    long future = System.currentTimeMillis() + 1_000_000L;
+    fixture.documents.seed("c", new Counter("c", 0L), OptionalLong.of(future));
+    String version = counters.getVersioned("c").orElseThrow().version();
+
+    counters.put(new Counter("c", 1L), version);
+
+    assertThat(fixture.documents.revisionOf("c")).hasValue(future + 1L);
+    assertThat(fixture.indexes.rows.get("c").revision()).isEqualTo(future + 1L);
+  }
+
+  @Test
+  void rebuildKeepsTheRevisionOfEachDocument() {
+    Fixture fixture = new Fixture(true);
+    R2D1Collection<Counter> counters = fixture.collection();
+    fixture.documents.seed("a", new Counter("a", 1L), OptionalLong.of(77L));
+    fixture.documents.seed("b", new Counter("b", 2L), OptionalLong.empty());
+
+    counters.rebuildIndex();
+
+    assertThat(fixture.indexes.rows.get("a").revision()).isEqualTo(77L);
+    assertThat(fixture.indexes.rows.get("b").revision()).isZero();
+  }
+
+  @Test
   void storesWithoutConditionalSupportFailClearly() {
     PlainStore plain = new PlainStore();
     R2D1Collection<Counter> counters =
@@ -494,7 +521,9 @@ class ConditionalWriteTest {
     @Override
     public synchronized CompletionStage<DocumentPage> list(
         String collection, @Nullable DocumentCursor cursor, int limit) {
-      return CompletableFuture.completedFuture(new DocumentPage(List.of(), Optional.empty()));
+      List<DocumentKey> keys = new ArrayList<>();
+      stored.keySet().stream().sorted().forEach(id -> keys.add(new DocumentKey(collection, id)));
+      return CompletableFuture.completedFuture(new DocumentPage(keys, Optional.empty()));
     }
 
     @Override

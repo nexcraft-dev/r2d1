@@ -109,7 +109,8 @@ Both editions can use one bucket and one D1 database when both enable revisions.
 
 - A Java write without revisions does not write `r2d1-rev` and does not change `_rev`. A row that
   was written by TypeScript keeps its old revision until a revision-aware write changes it.
-- Plain `put(document)` with revisions on writes revision `currentTimeMillis`.
+- Plain `put(document)` with revisions on writes revision `currentTimeMillis`. `put(document, ifVersion)` and `update` write `max(readRevision + 1, currentTimeMillis)`.
+- `rebuildIndex()` keeps the revision of each document when revisions are on.
 
 ## Known limits
 

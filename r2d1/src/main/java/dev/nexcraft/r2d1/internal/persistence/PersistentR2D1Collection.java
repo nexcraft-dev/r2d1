@@ -25,11 +25,13 @@ import dev.nexcraft.r2d1.spi.VersionedDocument;
 import dev.nexcraft.r2d1.spi.WriteCondition;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.UnaryOperator;
@@ -107,7 +109,27 @@ final class PersistentR2D1Collection<T> implements R2D1Collection<T> {
   public WriteResult put(T document, String ifVersion) {
     Objects.requireNonNull(document, "document");
     Objects.requireNonNull(ifVersion, "ifVersion");
-    return conditionalWrite(document, WriteCondition.ifVersion(ifVersion), OptionalLong.empty());
+    OptionalLong revision = OptionalLong.empty();
+    if (revisionsActive()) {
+      // The revision only orders index writes, so this head read need not be atomic.
+      DocumentKey key = metadata.key(document);
+      Optional<DocumentVersion> head =
+          StageSupport.await(StageSupport.invoke(() -> conditionalStore().head(key)));
+      DocumentVersion current =
+          Objects.requireNonNull(head, "documentStore returned null")
+              .orElseThrow(
+                  () ->
+                      new PersistenceException.NotFound(
+                          "Document does not exist: " + key.collection() + "/" + key.id(),
+                          key,
+                          null));
+      if (!current.version().equals(ifVersion)) {
+        throw new PersistenceException.Conflict(
+            "Document changed: " + key.collection() + "/" + key.id(), key, null);
+      }
+      revision = OptionalLong.of(Math.max(current.revision().orElse(0L) + 1L, clock.getAsLong()));
+    }
+    return conditionalWrite(document, WriteCondition.ifVersion(ifVersion), revision);
   }
 
   @Override
@@ -407,17 +429,23 @@ final class PersistentR2D1Collection<T> implements R2D1Collection<T> {
               DocumentPage listedPage =
                   Objects.requireNonNull(page, "documentStore returned null page");
               validateListedKeys(listedPage.documentKeys());
-              return fetchDocuments(listedPage.documentKeys(), this::fetchRebuildDocument)
+              Map<DocumentKey, Long> revisions = new ConcurrentHashMap<>();
+              Function<DocumentKey, CompletionStage<T>> fetcher =
+                  revisionsActive()
+                      ? key -> fetchRebuildRevisioned(key, revisions)
+                      : this::fetchRebuildDocument;
+              return fetchDocuments(listedPage.documentKeys(), fetcher)
                   .thenApply(
                       documents ->
                           new RebuildPage(
                               rebuildEntries(listedPage.documentKeys(), documents),
+                              Map.copyOf(revisions),
                               listedPage.nextCursor()));
             });
   }
 
   private CompletionStage<@Nullable Void> rebuildFrom(RebuildPage page) {
-    return upsertEntries(page.entries())
+    return upsertEntries(page.entries(), page.revisions())
         .thenCompose(
             ignored -> {
               if (page.nextCursor().isEmpty()) {
@@ -428,12 +456,19 @@ final class PersistentR2D1Collection<T> implements R2D1Collection<T> {
             });
   }
 
-  private CompletionStage<@Nullable Void> upsertEntries(List<IndexEntry> entries) {
+  private CompletionStage<@Nullable Void> upsertEntries(
+      List<IndexEntry> entries, Map<DocumentKey, Long> revisions) {
     CompletionStage<@Nullable Void> pipeline =
         CompletableFuture.<@Nullable Void>completedFuture(null);
     for (IndexEntry entry : entries) {
+      Long revision = revisions.get(entry.documentKey());
       pipeline =
-          pipeline.thenCompose(ignored -> StageSupport.invoke(() -> indexStore.upsert(entry)));
+          pipeline.thenCompose(
+              ignored ->
+                  revision == null
+                      ? StageSupport.invoke(() -> indexStore.upsert(entry))
+                      : StageSupport.invoke(() -> indexStore.upsert(entry, revision))
+                          .thenApply(applied -> null));
     }
     return pipeline;
   }
@@ -513,6 +548,25 @@ final class PersistentR2D1Collection<T> implements R2D1Collection<T> {
             + key.id());
   }
 
+  /** Reads the document and remembers its revision, so a rebuild keeps each row's revision. */
+  private CompletionStage<T> fetchRebuildRevisioned(
+      DocumentKey key, Map<DocumentKey, Long> revisions) {
+    String missing =
+        "Authoritative listing references a missing document: " + key.collection() + "/" + key.id();
+    return StageSupport.invoke(() -> conditionalStore().getVersioned(key))
+        .thenApply(
+            found -> {
+              VersionedDocument versioned =
+                  Objects.requireNonNull(found, "documentStore returned null")
+                      .orElseThrow(
+                          () ->
+                              new PersistenceException.InconsistentState(
+                                  missing, key, new DocumentNotFoundException(key)));
+              revisions.put(key, versioned.revision().orElse(0L));
+              return deserialize(versioned.document());
+            });
+  }
+
   private CompletionStage<T> fetchDocument(DocumentKey key, String missingMessage) {
     CompletionStage<StoredDocument> consistentDocument =
         StageSupport.mapFailure(
@@ -534,5 +588,8 @@ final class PersistentR2D1Collection<T> implements R2D1Collection<T> {
         "documentCodec returned null");
   }
 
-  private record RebuildPage(List<IndexEntry> entries, Optional<DocumentCursor> nextCursor) {}
+  private record RebuildPage(
+      List<IndexEntry> entries,
+      Map<DocumentKey, Long> revisions,
+      Optional<DocumentCursor> nextCursor) {}
 }

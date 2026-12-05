@@ -48,6 +48,15 @@ class R2ConditionalStoreTest {
   }
 
   @Test
+  void stripsQuotesAndWeakPrefixFromTheEtag() throws Exception {
+    recording.completeGetWith(
+        GetObjectResponse.builder().eTag("W/\"weak1\"").build(), DOCUMENT.content());
+
+    assertThat(store.getVersioned(KEY).toCompletableFuture().get().orElseThrow().version())
+        .isEqualTo("weak1");
+  }
+
+  @Test
   void treatsMissingOrMalformedRevisionAsAbsent() {
     assertThat(R2DocumentStore.parseRevision(Map.of())).isEmpty();
     assertThat(R2DocumentStore.parseRevision(null)).isEmpty();

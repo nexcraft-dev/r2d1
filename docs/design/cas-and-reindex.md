@@ -44,7 +44,7 @@ An order system that uses R2D1 as its only database needs three things:
 | Conditional replace | One `PutObject` with `If-Match: "<etag>"` |
 | Create-if-absent | One `PutObject` with `If-None-Match: *` |
 | 412 on replace | A `HEAD` request tells "changed" (`Conflict`) from "gone" (`NotFound`). A 404 on the put is `NotFound`. |
-| New revision | `max(readRevision + 1, currentTimeMillis)` for `update`. `currentTimeMillis` for `put(ifVersion)`, `create`, and plain `put`. |
+| New revision | `max(readRevision + 1, currentTimeMillis)` for `update` and `put(ifVersion)` (which reads the revision with a `HEAD`). `currentTimeMillis` for `create` and plain `put`. |
 
 Revisions are written only when the index store reports `supportsRevisions()`.
 
@@ -79,8 +79,11 @@ The guard uses `>=`. A plain write that keeps the same revision can still update
 - Spring Boot, Micronaut, and Quarkus have no property for revisions yet.
 - Exception names follow the existing nested style (`PersistenceException.Conflict`) and not
   `ConflictError`.
-- `put(document, ifVersion)` has no revision to read, so it writes `currentTimeMillis`.
-- Cross-edition tests against the TypeScript package were not run (see the PR description).
+- A malformed `r2d1-rev` value is read as 0 in Java. The TypeScript package throws.
+- `rebuildIndex()` keeps the revision of each document when revisions are on (as in TypeScript).
+- Cross-edition tests against the TypeScript package were not run (see the PR description). The
+  contract was compared by reading `r2d1-ts` v1.1.0 (`docs/design/cas-and-reindex.md`,
+  `src/storage/revision.ts`, `src/storage/d1.ts`, `src/core/collection.ts`).
 
 ## Open points
 
