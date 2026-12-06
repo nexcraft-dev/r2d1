@@ -312,6 +312,27 @@ absent, while a stale index row causes query hydration to fail explicitly with
 cursor semantics. A rebuild scans the authoritative store, so a physically deleted document is not
 resurrected.
 
+## Concurrency
+
+With the R2 document store, a collection can reject lost updates. The checks use the R2 etag and one
+S3 conditional request, so the check and the write are atomic. This is not a distributed
+transaction.
+
+```java
+Versioned<Order> read = orders.getVersioned("order-1").orElseThrow();
+orders.put(new Order("order-1", "PAID"), read.version()); // Conflict or NotFound on failure
+orders.create(new Order("order-2", "NEW"));               // AlreadyExists on a repeat
+orders.update("order-1", o -> new Order(o.id(), "SHIPPED")); // retries on Conflict
+orders.reindex("order-1");                                // REINDEXED, REMOVED or NOOP
+```
+
+Revisions are opt-in (`new D1IndexStore(config, true)`). They add the R2 metadata key `r2d1-rev` and
+a `_rev` column, and they stop a late index write from replacing a newer row. The TypeScript edition
+(1.1.0) has the same features and uses the same wire format. The JDBC index store and the
+filesystem document store do not support these methods yet. See
+[the Concurrency page](https://r2d1.nexcraft.dev/docs/concurrency/) and
+[the design note](docs/design/cas-and-reindex.md).
+
 ## Modules
 
 R2D1 is organized as a modular project.

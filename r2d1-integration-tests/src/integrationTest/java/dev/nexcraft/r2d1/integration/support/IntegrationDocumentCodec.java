@@ -1,6 +1,7 @@
 package dev.nexcraft.r2d1.integration.support;
 
 import dev.nexcraft.r2d1.DocumentCodec;
+import dev.nexcraft.r2d1.integration.support.IntegrationDocuments.ConcurrencyDocument;
 import dev.nexcraft.r2d1.integration.support.IntegrationDocuments.D1Document;
 import dev.nexcraft.r2d1.integration.support.IntegrationDocuments.FailureDocument;
 import dev.nexcraft.r2d1.integration.support.IntegrationDocuments.PersistenceDocument;
@@ -46,6 +47,8 @@ public final class IntegrationDocumentCodec implements DocumentCodec {
       value = new PersistenceDocument(id, country, rank, payload);
     } else if (documentType == RecoveryDocument.class) {
       value = new RecoveryDocument(id, country, rank, payload);
+    } else if (documentType == ConcurrencyDocument.class) {
+      value = new ConcurrencyDocument(id, country, rank, payload);
     } else if (documentType == FailureDocument.class) {
       value = new FailureDocument(id, country, rank, payload);
     } else {

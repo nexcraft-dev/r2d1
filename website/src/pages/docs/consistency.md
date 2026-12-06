@@ -55,5 +55,8 @@ application writes to the collection while rebuilding, resolve the failure, and 
 ## What recovery does not provide
 
 The consistency contract does not provide a distributed transaction, automatic background repair,
-automatic retries, concurrent rebuild coordination, lost-update prevention, or power-loss durability.
+automatic retries, concurrent rebuild coordination, lost-update prevention for plain `put`, or power-loss durability.
 Those are deployment and application responsibilities outside the two-store orchestration.
+
+For optimistic concurrency, create-once, `update` retry, per-document `reindex(id)`, and revision
+ordering, read [Concurrency](/docs/concurrency/).

@@ -30,6 +30,19 @@ public final class D1SqlCompiler {
   }
 
   public D1Statement upsert(D1CollectionMetadata metadata, IndexEntry entry) {
+    return upsert(metadata, entry, null);
+  }
+
+  /**
+   * Compiles an upsert that writes {@code _rev} and keeps the row if its stored revision is newer.
+   * The statement returns the document id when it changed a row and no row otherwise.
+   */
+  public D1Statement upsertGuarded(D1CollectionMetadata metadata, IndexEntry entry, long revision) {
+    return upsert(metadata, entry, revision);
+  }
+
+  private D1Statement upsert(
+      D1CollectionMetadata metadata, IndexEntry entry, @Nullable Long revision) {
     Objects.requireNonNull(metadata, "metadata");
     Objects.requireNonNull(entry, "entry");
     requireCollection(metadata, entry.documentKey().collection());
@@ -46,6 +59,10 @@ public final class D1SqlCompiler {
       placeholders.add(
           addParameter(parameters, parameter(field, entry.values().get(field.name()))));
     }
+    if (revision != null) {
+      columns.add(D1Metadata.quoteIdentifier(D1Metadata.REVISION));
+      placeholders.add(addParameter(parameters, new D1Parameter.IntegerParameter(revision)));
+    }
 
     StringBuilder sql =
         new StringBuilder("INSERT INTO ")
@@ -57,7 +74,7 @@ public final class D1SqlCompiler {
             .append(") ON CONFLICT(")
             .append(D1Metadata.quoteIdentifier(D1Metadata.DOCUMENT_ID))
             .append(") ");
-    if (metadata.indexedFields().isEmpty()) {
+    if (metadata.indexedFields().isEmpty() && revision == null) {
       sql.append("DO NOTHING");
     } else {
       StringJoiner assignments = new StringJoiner(", ");
@@ -65,7 +82,22 @@ public final class D1SqlCompiler {
         String quoted = D1Metadata.quoteIdentifier(field.name());
         assignments.add(quoted + " = excluded." + quoted);
       }
+      if (revision != null) {
+        String quotedRevision = D1Metadata.quoteIdentifier(D1Metadata.REVISION);
+        assignments.add(quotedRevision + " = excluded." + quotedRevision);
+      }
       sql.append("DO UPDATE SET ").append(assignments);
+      if (revision != null) {
+        String quotedRevision = D1Metadata.quoteIdentifier(D1Metadata.REVISION);
+        sql.append(" WHERE excluded.")
+            .append(quotedRevision)
+            .append(" >= ")
+            .append(D1Metadata.quoteIdentifier(metadata.collection()))
+            .append('.')
+            .append(quotedRevision)
+            .append(" RETURNING ")
+            .append(D1Metadata.quoteIdentifier(D1Metadata.DOCUMENT_ID));
+      }
     }
     return new D1Statement(sql.toString(), parameters);
   }

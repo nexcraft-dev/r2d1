@@ -22,10 +22,24 @@ import org.jspecify.annotations.Nullable;
 /** Reconciles tables and single-column indexes against the actual D1/SQLite schema. */
 public final class D1SchemaManager {
 
+  private static final String REVISION_DEFINITION = " INTEGER NOT NULL DEFAULT 0";
+
   private final D1Transport transport;
+  private final boolean revisions;
 
   public D1SchemaManager(D1Transport transport) {
+    this(transport, false);
+  }
+
+  /**
+   * Creates a schema manager.
+   *
+   * @param revisions when {@code true}, the table gets a {@code _rev} column. A missing column is
+   *     added with an additive {@code ALTER TABLE}, also when the table has rows.
+   */
+  public D1SchemaManager(D1Transport transport, boolean revisions) {
     this.transport = Objects.requireNonNull(transport, "transport");
+    this.revisions = revisions;
   }
 
   public CompletionStage<@Nullable Void> initialize(D1CollectionMetadata metadata) {
@@ -47,6 +61,9 @@ public final class D1SchemaManager {
       definitions.add(
           D1Metadata.quoteIdentifier(field.name()) + " " + field.type().sqlType() + " NOT NULL");
     }
+    if (revisions) {
+      definitions.add(D1Metadata.quoteIdentifier(D1Metadata.REVISION) + REVISION_DEFINITION);
+    }
     return execute(
             D1Statement.of(
                 "CREATE TABLE IF NOT EXISTS "
@@ -58,6 +75,36 @@ public final class D1SchemaManager {
   }
 
   private CompletionStage<@Nullable Void> reconcileTable(
+      D1CollectionMetadata metadata, Map<String, ColumnInfo> columns) {
+    return reconcileIndexedFields(metadata, columns)
+        .thenCompose(ignored -> ensureRevisionColumn(metadata, columns));
+  }
+
+  private CompletionStage<@Nullable Void> ensureRevisionColumn(
+      D1CollectionMetadata metadata, Map<String, ColumnInfo> columns) {
+    if (!revisions) {
+      return CompletableFuture.<@Nullable Void>completedFuture(null);
+    }
+    ColumnInfo revision = columns.get(D1Metadata.REVISION);
+    if (revision == null) {
+      return execute(
+              D1Statement.of(
+                  "ALTER TABLE "
+                      + D1Metadata.quoteIdentifier(metadata.collection())
+                      + " ADD COLUMN "
+                      + D1Metadata.quoteIdentifier(D1Metadata.REVISION)
+                      + REVISION_DEFINITION))
+          .thenAccept(ignored -> {});
+    }
+    if (!"INTEGER".equals(revision.type())
+        || !revision.notNull()
+        || revision.primaryKeyPosition() != 0) {
+      throw incompatible(metadata, D1Metadata.REVISION);
+    }
+    return CompletableFuture.<@Nullable Void>completedFuture(null);
+  }
+
+  private CompletionStage<@Nullable Void> reconcileIndexedFields(
       D1CollectionMetadata metadata, Map<String, ColumnInfo> columns) {
     validateCompatibleColumns(metadata, columns, false);
     List<D1IndexedField> missing =

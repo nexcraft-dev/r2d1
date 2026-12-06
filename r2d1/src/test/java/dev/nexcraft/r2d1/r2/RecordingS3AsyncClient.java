@@ -15,6 +15,8 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -33,6 +35,10 @@ final class RecordingS3AsyncClient implements InvocationHandler {
       CompletableFuture.completedFuture(DeleteObjectResponse.builder().build());
   private CompletableFuture<ListObjectsV2Response> listResult =
       CompletableFuture.completedFuture(ListObjectsV2Response.builder().build());
+  private CompletableFuture<HeadObjectResponse> headResult =
+      CompletableFuture.completedFuture(HeadObjectResponse.builder().build());
+  private @Nullable HeadObjectRequest headRequest;
+  private int headCalls;
   private @Nullable RuntimeException synchronousPutFailure;
   private @Nullable RuntimeException synchronousGetFailure;
   private @Nullable RuntimeException synchronousDeleteFailure;
@@ -65,6 +71,30 @@ final class RecordingS3AsyncClient implements InvocationHandler {
 
   void completeListWith(ListObjectsV2Response response) {
     listResult = CompletableFuture.completedFuture(response);
+  }
+
+  void completeGetWith(GetObjectResponse response, byte[] content) {
+    getResult = CompletableFuture.completedFuture(ResponseBytes.fromByteArray(response, content));
+  }
+
+  void completeHeadWith(HeadObjectResponse response) {
+    headResult = CompletableFuture.completedFuture(response);
+  }
+
+  void failHeadWith(Throwable failure) {
+    headResult = CompletableFuture.failedFuture(failure);
+  }
+
+  void completePutWith(PutObjectResponse response) {
+    putResult = CompletableFuture.completedFuture(response);
+  }
+
+  HeadObjectRequest headRequest() {
+    return Objects.requireNonNull(headRequest, "no head request recorded");
+  }
+
+  int headCalls() {
+    return headCalls;
   }
 
   void failPutWith(Throwable failure) {
@@ -136,6 +166,7 @@ final class RecordingS3AsyncClient implements InvocationHandler {
     return switch (method.getName()) {
       case "putObject" -> invokePut(requireArguments(method, arguments));
       case "getObject" -> invokeGet(requireArguments(method, arguments));
+      case "headObject" -> invokeHead(requireArguments(method, arguments));
       case "deleteObject" -> invokeDelete(requireArguments(method, arguments));
       case "listObjectsV2" -> invokeList(requireArguments(method, arguments));
       case "close" -> {
@@ -171,6 +202,12 @@ final class RecordingS3AsyncClient implements InvocationHandler {
     getRequest = (GetObjectRequest) arguments[0];
     getTransformer = (AsyncResponseTransformer<?, ?>) arguments[1];
     return getResult;
+  }
+
+  private CompletableFuture<HeadObjectResponse> invokeHead(Object[] arguments) {
+    headCalls++;
+    headRequest = (HeadObjectRequest) arguments[0];
+    return headResult;
   }
 
   private CompletableFuture<DeleteObjectResponse> invokeDelete(Object[] arguments) {

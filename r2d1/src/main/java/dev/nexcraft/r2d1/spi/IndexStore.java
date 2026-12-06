@@ -66,4 +66,34 @@ public interface IndexStore {
    * @throws NullPointerException if {@code key} is {@code null}
    */
   CompletionStage<@Nullable Void> delete(DocumentKey key);
+
+  /**
+   * Reports whether this store keeps a revision per index row and rejects older revisions.
+   *
+   * <p>The default is {@code false}. When it is {@code false}, R2D1 does not write revisions.
+   */
+  default boolean supportsRevisions() {
+    return false;
+  }
+
+  /**
+   * Asynchronously inserts or replaces an index entry only if {@code revision} is not older than
+   * the stored revision.
+   *
+   * <p>The default implementation ignores the revision and applies the entry.
+   *
+   * @return {@code true} if the entry was applied, or {@code false} if a newer revision was kept
+   */
+  default CompletionStage<Boolean> upsert(IndexEntry entry, long revision) {
+    return upsert(entry).thenApply(ignored -> true);
+  }
+
+  /**
+   * Asynchronously deletes a derived index entry and reports whether a row existed.
+   *
+   * <p>The default implementation calls {@link #delete(DocumentKey)} and reports {@code true}.
+   */
+  default CompletionStage<Boolean> deleteRow(DocumentKey key) {
+    return delete(key).thenApply(ignored -> true);
+  }
 }

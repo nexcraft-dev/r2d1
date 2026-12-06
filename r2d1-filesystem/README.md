@@ -109,6 +109,8 @@ compensation mechanism.
 ## Lifecycle and scope
 
 `FileSystemDocumentStore` does not implement version history, MVCC, CAS, ETags, optimistic or
-pessimistic locking, replication, background repair, or automatic cleanup. The application owns the
+pessimistic locking, replication, background repair, or automatic cleanup. The conditional
+collection methods (`getVersioned`, `put(document, ifVersion)`, `create`, `update`, and
+`reindex(id)`) throw `UnsupportedOperationException` with this store. The application owns the
 root directory, filesystem provider, executor, backup policy, and any maintenance window used for
 `rebuildIndex()`.

@@ -23,6 +23,11 @@ public final class ScriptedD1Transport implements D1Transport {
     steps.addLast(new Step(sql, CompletableFuture.completedFuture(new D1Result(rows, 0))));
   }
 
+  public void expectChanges(String sql, long changes) {
+    steps.addLast(
+        new Step(sql, CompletableFuture.completedFuture(new D1Result(List.of(), changes))));
+  }
+
   public void expect(String sql) {
     expect(sql, List.of());
   }
